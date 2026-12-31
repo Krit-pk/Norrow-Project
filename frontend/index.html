@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบยืม-คืนของ</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 0 20px;
+            background: #f8f9fa;
+            color: #333;
+        }
+
+        .card {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+            margin-bottom: 24px;
+        }
+
+        input {
+            width: 100%;
+            padding: 8px 10px;
+            margin: 6px 0 12px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th,
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+        }
+
+        th {
+            background: #f1f3f5;
+        }
+
+        button {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+        }
+
+        .btn-borrow {
+            background: #2563eb;
+            color: white;
+        }
+
+        .btn-borrow:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .btn-return {
+            background: #16a34a;
+            color: white;
+        }
+
+        .btn-logout {
+            background: #dc2626;
+            color: white;
+        }
+
+        .status-borrowed {
+            color: #d97706;
+            font-weight: bold;
+        }
+
+        .status-returned {
+            color: #16a34a;
+            font-weight: bold;
+        }
+
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .auth-box {
+            max-width: 400px;
+            margin: 40px auto;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ส่วนที่ 1: หน้า Login / Register -->
+    <div id="authSection" class="card auth-box">
+        <h2>เข้าสู่ระบบ</h2>
+        <form onsubmit="handleLogin(event)">
+            <label>รหัสนักศึกษา</label>
+            <input type="text" id="loginStudentId" placeholder="เช่น 670001" required>
+            <label>รหัสผ่าน</label>
+            <input type="password" id="loginPassword" required>
+            <button type="submit" class="btn-primary">เข้าสู่ระบบ</button>
+        </form>
+
+        <hr style="margin: 24px 0; border: 0; border-top: 1px solid #eee;">
+
+        <h3>ยังไม่มีบัญชี? สมัครสมาชิก</h3>
+        <form onsubmit="handleRegister(event)">
+            <label>ชื่อ-นามสกุล</label>
+            <input type="text" id="regName" placeholder="เช่น สมหญิง ใจดี" required>
+            <label>รหัสนักศึกษา</label>
+            <input type="text" id="regStudentId" placeholder="เช่น 670002" required>
+            <label>รหัสผ่าน</label>
+            <input type="password" id="regPassword" required>
+            <button type="submit" class="btn-return">สมัครสมาชิก</button>
+        </form>
+    </div>
+
+    <!-- ส่วนที่ 2: หน้าหลักระบบยืม-คืน (ซ่อนไว้ก่อนจนกว่าจะ Login) -->
+    <div id="mainSection" class="hidden">
+        <div class="header-bar">
+            <h1>ระบบยืม-คืนอุปกรณ์</h1>
+            <div>
+                <span id="userDisplay" style="margin-right: 12px; font-weight: bold;"></span>
+                <button class="btn-logout" onclick="handleLogout()">ออกจากระบบ</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>รายการของที่มีให้ยืม</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ชื่ออุปกรณ์</th>
+                        <th>คงเหลือ / ทั้งหมด</th>
+                        <th>จัดการ</th>
+                    </tr>
+                </thead>
+                <tbody id="itemsTable"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h2>ประวัติการยืม-คืน</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ผู้ยืม</th>
+                        <th>อุปกรณ์</th>
+                        <th>สถานะ</th>
+                        <th>จัดการ</th>
+                    </tr>
+                </thead>
+                <tbody id="recordsTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+
+        // เช็คว่าเคย Login ค้างไว้ใน localStorage หรือไม่
+        function checkAuth() {
+            const userStr = localStorage.getItem('currentUser');
+            if (userStr) {
+                const user = JSON.parse(userStr);
+                document.getElementById('authSection').classList.add('hidden');
+                document.getElementById('mainSection').classList.remove('hidden');
+                document.getElementById('userDisplay').textContent = `ผู้ใช้งาน: ${user.name}`;
+                refreshAll();
+            } else {
+                document.getElementById('authSection').classList.remove('hidden');
+                document.getElementById('mainSection').classList.add('hidden');
+            }
+        }
+
+        // สมัครสมาชิก (ส่งข้อมูลไปเพิ่มในฐานข้อมูล)
+        async function handleRegister(e) {
+            e.preventDefault();
+            const name = document.getElementById('regName').value;
+            const student_id = document.getElementById('regStudentId').value;
+            const password = document.getElementById('regPassword').value;
+
+            const res = await fetch(`${API_URL}/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, student_id, password })
+            });
+            const data = await res.json();
+            alert(data.message);
+            if (res.ok) e.target.reset();
+        }
+
+        // เข้าสู่ระบบ
+        async function handleLogin(e) {
+            e.preventDefault();
+            const student_id = document.getElementById('loginStudentId').value;
+            const password = document.getElementById('loginPassword').value;
+
+            const res = await fetch(`${API_URL}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ student_id, password })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.message);
+
+            localStorage.setItem('currentUser', JSON.stringify(data.user));
+            checkAuth();
+        }
+
+        function handleLogout() {
+            localStorage.removeItem('currentUser');
+            checkAuth();
+        }
+
+        async function loadItems() {
+            const res = await fetch(`${API_URL}/items`);
+            const items = await res.json();
+            const tbody = document.getElementById('itemsTable');
+            tbody.innerHTML = '';
+            items.forEach(item => {
+                const isOut = item.available_qty <= 0;
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${item.name}</td>
+                        <td>${item.available_qty} / ${item.total_qty}</td>
+                        <td><button class="btn-borrow" onclick="borrowItem(${item.id})" ${isOut ? 'disabled' : ''}>${isOut ? 'หมด' : 'ยืม'}</button></td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function loadRecords() {
+            const currentUser = JSON.parse(localStorage.getItem('currentUser')); // ดึงคนที่ล็อกอินอยู่
+            const res = await fetch(`${API_URL}/records`);
+            const records = await res.json();
+            const tbody = document.getElementById('recordsTable');
+            tbody.innerHTML = '';
+
+            records.forEach(rec => {
+                const isBorrowed = rec.status === 'borrowed';
+                const isOwner = rec.user_id === currentUser.id; // เช็คว่าเป็นเจ้าของรายการยืมนี้ไหม
+
+                // ถ้ากำลังยืมอยู่: ถ้าเป็นเจ้าของให้แสดงปุ่ม "คืนของ" ถ้าไม่ใช่ให้ขึ้นข้อความเทาๆ แทน
+                let actionCell = '-';
+                if (isBorrowed) {
+                    actionCell = isOwner
+                        ? `<button class="btn-return" onclick="returnItem(${rec.id})">คืนของ</button>`
+                        : `<span style="color: #999; font-size: 0.9em;">รอผู้ยืมคืน</span>`;
+                }
+
+                tbody.innerHTML += `
+            <tr>
+                <td>${rec.user_name}</td>
+                <td>${rec.item_name}</td>
+                <td class="${isBorrowed ? 'status-borrowed' : 'status-returned'}">${isBorrowed ? 'กำลังยืม' : 'คืนแล้ว'}</td>
+                <td>${actionCell}</td>
+            </tr>
+        `;
+            });
+        }
+
+        async function borrowItem(itemId) {
+            const user = JSON.parse(localStorage.getItem('currentUser'));
+            const res = await fetch(`${API_URL}/borrow`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: user.id, item_id: itemId })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.message);
+            refreshAll();
+        }
+
+        async function returnItem(recordId) {
+            const user = JSON.parse(localStorage.getItem('currentUser'));
+            const res = await fetch(`${API_URL}/return/${recordId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: user.id })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.message);
+            refreshAll();
+        }
+
+        function refreshAll() {
+            loadItems();
+            loadRecords();
+        }
+
+        checkAuth();
+    </script>
+</body>
+
+</html>

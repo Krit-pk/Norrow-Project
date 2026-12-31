@@ -1,0 +1,47 @@
+services:
+  db:
+    image: mysql:8.0
+    platform: linux/amd64
+    container_name: borrow-mysql
+    restart: always
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: borrow_system
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  backend:
+    build: ./backend-go
+    container_name: borrow-backend-go
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: rootpassword
+      DB_NAME: borrow_system
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend-vue
+    container_name: borrow-frontend
+    restart: always
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+volumes:
+  mysql_data:
